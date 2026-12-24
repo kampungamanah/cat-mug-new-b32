@@ -42,6 +42,27 @@ def artwork_bytes():
         )
     if b"IEND" not in data[-16:]:
         raise ValueError("artwork is missing the IEND chunk")
+    # Walk every chunk: types are ASCII letters, lengths stay in bounds,
+    # exactly one IHDR first, at least one IDAT, IEND last with no tail.
+    import zlib
+
+    pos, seen = 8, []
+    while pos + 8 <= len(data):
+        (length,) = struct.unpack(">I", data[pos : pos + 4])
+        ctype = data[pos + 4 : pos + 8]
+        if not ctype.isalpha() or pos + 12 + length > len(data):
+            raise ValueError("malformed PNG chunk at %d" % pos)
+        crc_stored, = struct.unpack(">I", data[pos + 8 + length : pos + 12 + length])
+        if zlib.crc32(ctype + data[pos + 8 : pos + 8 + length]) & 0xFFFFFFFF != crc_stored:
+            raise ValueError("PNG chunk CRC mismatch: %r" % ctype)
+        seen.append(ctype)
+        pos += 12 + length
+        if ctype == b"IEND":
+            break
+    if seen[:1] != [b"IHDR"] or seen.count(b"IHDR") != 1:
+        raise ValueError("PNG must start with exactly one IHDR")
+    if b"IDAT" not in seen or seen[-1:] != [b"IEND"] or pos != len(data):
+        raise ValueError("PNG needs IDAT and a final IEND with no trailing bytes")
     return data
 
 
