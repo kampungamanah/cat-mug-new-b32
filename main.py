@@ -35,6 +35,8 @@ def artwork_bytes():
     # First chunk must be IHDR: length(4) type(4) width(4) height(4).
     if data[12:16] != b"IHDR":
         raise ValueError("artwork's first chunk is not IHDR")
+    (ihdr_length,) = struct.unpack(">I", data[8:12])
+    assert ihdr_length == 13, "IHDR chunk must be 13 bytes, got %d" % ihdr_length
     width, height = struct.unpack(">II", data[16:24])
     if (width, height) != EXPECTED:
         raise ValueError(
